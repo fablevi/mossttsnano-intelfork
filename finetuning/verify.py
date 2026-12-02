@@ -62,7 +62,11 @@ def resolve_prompt_text(args: argparse.Namespace) -> Optional[str]:
 
 def resolve_device(device_arg: str) -> torch.device:
     if device_arg == "auto":
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if torch.cuda.is_available():
+            return torch.device("cuda")
+        if torch.xpu.is_available():
+            return torch.device("xpu")
+        return torch.device("cpu")
     return torch.device(device_arg)
 
 
@@ -73,10 +77,11 @@ def resolve_dtype(dtype_arg: str, device: torch.device) -> torch.dtype:
         return torch.float16
     if dtype_arg == "bfloat16":
         return torch.bfloat16
-    if device.type == "cuda":
-        if hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported():
-            return torch.bfloat16
-        return torch.float16
+    if device.type in ("cuda", "xpu"):
+        if device.type == "cuda":
+            if hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported():
+                return torch.bfloat16
+        return torch.bfloat16
     return torch.float32
 
 
@@ -88,11 +93,13 @@ def main(argv: Optional[Sequence[str]] = None) -> dict[str, object]:
         torch.manual_seed(args.seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(args.seed)
+        if torch.xpu.is_available():
+            torch.xpu.manual_seed_all(args.seed)
 
     model = AutoModelForCausalLM.from_pretrained(args.checkpoint, trust_remote_code=True)
     model.to(device=device, dtype=dtype)
     if hasattr(model, "_set_attention_implementation"):
-        model._set_attention_implementation("sdpa" if device.type == "cuda" else "eager")
+        model._set_attention_implementation("sdpa" if device.type in ("cuda", "xpu") else "eager")
     model.eval()
 
     text = resolve_text(args)

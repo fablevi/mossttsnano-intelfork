@@ -53,7 +53,7 @@ def load_codec(codec_path: str, device: str):
     codec = AutoModel.from_pretrained(codec_path, trust_remote_code=True)
     if hasattr(codec, "set_attention_implementation"):
         try:
-            codec.set_attention_implementation("sdpa" if "cuda" in str(device) else "sdpa")
+            codec.set_attention_implementation("sdpa" if "xpu" in str(device) or "cuda" in str(device) else "sdpa")
         except Exception:
             pass
     if hasattr(codec, "eval"):

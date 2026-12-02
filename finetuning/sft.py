@@ -135,7 +135,8 @@ def configure_torch_backends() -> None:
 
 
 def resolve_torch_dtype(mixed_precision: str) -> torch.dtype:
-    if not torch.cuda.is_available():
+    use_accelerator = torch.cuda.is_available() or torch.xpu.is_available()
+    if not use_accelerator:
         return torch.float32
     if mixed_precision == "fp16":
         return torch.float16
@@ -145,7 +146,8 @@ def resolve_torch_dtype(mixed_precision: str) -> torch.dtype:
 
 
 def resolve_accelerate_mixed_precision(mixed_precision: str) -> str:
-    if not torch.cuda.is_available():
+    use_accelerator = torch.cuda.is_available() or torch.xpu.is_available()
+    if not use_accelerator:
         return "no"
     return mixed_precision
 
@@ -153,15 +155,16 @@ def resolve_accelerate_mixed_precision(mixed_precision: str) -> str:
 def resolve_attn_implementation(requested: str, dtype: torch.dtype) -> str:
     if requested != "auto":
         return requested
-    if not torch.cuda.is_available():
+    if not (torch.cuda.is_available() or torch.xpu.is_available()):
         return "eager"
     if dtype in {torch.float16, torch.bfloat16}:
         try:
             import flash_attn  # noqa: F401
 
-            major, _ = torch.cuda.get_device_capability()
-            if major >= 8:
-                return "flash_attention_2"
+            if torch.cuda.is_available():
+                major, _ = torch.cuda.get_device_capability()
+                if major >= 8:
+                    return "flash_attention_2"
         except Exception:
             pass
     return "sdpa"
@@ -371,9 +374,9 @@ def main() -> None:
         step_scheduler_with_optimizer=False,
         kwargs_handlers=[ddp_kwargs],
     )
-    if accelerator.device.type != "cuda":
+    if accelerator.device.type not in ("cuda", "xpu"):
         raise EnvironmentError(
-            f"MOSS-TTS-Nano finetuning requires CUDA, but Accelerate resolved device={accelerator.device}."
+            f"MOSS-TTS-Nano finetuning requires CUDA or XPU, but Accelerate resolved device={accelerator.device}."
         )
 
     model_dtype = resolve_torch_dtype(args.mixed_precision)
@@ -403,7 +406,7 @@ def main() -> None:
         batch_size=args.per_device_batch_size,
         shuffle=True,
         num_workers=args.num_workers,
-        pin_memory=torch.cuda.is_available(),
+        pin_memory=accelerator.device.type in ("cuda", "xpu"),
         collate_fn=dataset.collate_fn,
     )
 
