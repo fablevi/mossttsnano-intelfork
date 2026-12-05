@@ -4,9 +4,9 @@ numpy>=1.24
 fastapi>=0.110.0
 python-multipart>=0.0.9
 sentencepiece>=0.1.99
-torch==2.7.0
+torch==2.13.0
 torchvision
-torchaudio==2.7.0
+torchaudio
 transformers==4.57.1
 uvicorn>=0.29.0
 WeTextProcessing>=1.0.4.1
